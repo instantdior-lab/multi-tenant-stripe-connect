@@ -1,18 +1,13 @@
 <?php
 
-header('Content-Type: application/json');
+use Illuminate\Foundation\Application;
+use Illuminate\Http\Request;
 
-$path = parse_url($_SERVER['REQUEST_URI'], PHP_URL_PATH);
+define('LARAVEL_START', microtime(true));
 
-if ($path === '/health') {
-    echo json_encode([
-        'status' => 'ok',
-        'service' => 'seos-payments',
-    ]);
-    exit;
-}
+require __DIR__ . '/../vendor/autoload.php';
 
-http_response_code(404);
-echo json_encode([
-    'error' => 'Not found',
-]);
+/** @var Application $app */
+$app = require_once __DIR__ . '/../bootstrap/app.php';
+
+$app->handleRequest(Request::capture());

@@ -5,9 +5,25 @@
 
 /vendor/
 /node_modules/
+/api/vendor/
 
 *.log
 .DS_Store
 
 /storage/
+/api/storage/*
+!/api/storage/.gitkeep
+!/api/storage/app/
+!/api/storage/app/.gitkeep
+!/api/storage/framework/
+!/api/storage/framework/.gitkeep
+!/api/storage/framework/cache/
+!/api/storage/framework/cache/.gitkeep
+!/api/storage/framework/sessions/
+!/api/storage/framework/sessions/.gitkeep
+!/api/storage/framework/views/
+!/api/storage/framework/views/.gitkeep
+!/api/storage/logs/
+!/api/storage/logs/.gitkeep
 /bootstrap/cache/*.php
+/api/bootstrap/cache/*.php
