@@ -4,6 +4,7 @@ use App\Http\Middleware\VerifyPortalSignature;
 use App\Http\Middleware\VerifyTenantSignature;
 use App\Http\Controllers\HealthController;
 use App\Http\Controllers\ConnectController;
+use App\Http\Controllers\StripeWebhookController;
 use App\Http\Controllers\TenantProvisionController;
 use Illuminate\Foundation\Application;
 use Illuminate\Foundation\Configuration\Exceptions;
@@ -25,6 +26,7 @@ return Application::configure(basePath: dirname(__DIR__))
                 Route::post('/connect/status', [ConnectController::class, 'status'])->middleware('tenant.signed');
                 Route::post('/tenant/connect/start', [ConnectController::class, 'start'])->middleware('tenant.signed');
                 Route::post('/tenant/connect/status', [ConnectController::class, 'status'])->middleware('tenant.signed');
+                Route::post('/webhooks/stripe', StripeWebhookController::class);
             });
         },
     )
