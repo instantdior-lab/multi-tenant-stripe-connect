@@ -23,6 +23,7 @@ class TenantProvisionController
             'tenant_secret' => ['required', 'string', 'max:255'],
             'relay_url' => ['required', 'url', 'max:500'],
             'portal_callback_url' => ['required', 'url', 'max:500'],
+            'portal_return_url' => ['nullable', 'url', 'max:500'],
             'status' => ['nullable', Rule::in(['provisioned', 'active', 'suspended'])],
         ]);
 
@@ -53,6 +54,7 @@ class TenantProvisionController
                 'tenant_secret_encrypted' => Crypt::encryptString($data['tenant_secret']),
                 'relay_url' => $data['relay_url'],
                 'portal_callback_url' => $data['portal_callback_url'],
+                'portal_return_url' => $data['portal_return_url'] ?? null,
                 'status' => $data['status'] ?? 'provisioned',
             ]
         );

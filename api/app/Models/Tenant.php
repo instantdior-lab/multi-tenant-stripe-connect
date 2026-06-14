@@ -22,6 +22,7 @@ class Tenant extends Model
         'status',
         'relay_url',
         'portal_callback_url',
+        'portal_return_url',
     ];
 
     protected $casts = [

@@ -19,12 +19,23 @@ class VerifyTenantSignature
         $signature = (string) $request->header('X-SEOS-Signature', '');
         $tenantSecret = (string) $request->header('X-Tenant-Secret', '');
 
+        $payload = $request->json()->all();
+        if ($tenantKey === '' && isset($payload['tenant_key'])) {
+            $tenantKey = (string) $payload['tenant_key'];
+        }
+        if ($timestamp === '' && isset($payload['timestamp'])) {
+            $timestamp = (string) $payload['timestamp'];
+        }
+        if ($signature === '' && isset($payload['signature'])) {
+            $signature = (string) $payload['signature'];
+        }
+
         if ($tenantKey === '' || $timestamp === '' || $signature === '' || abs(time() - (int) $timestamp) > 300) {
             return response()->json(['success' => false, 'message' => 'Invalid tenant signature headers.'], 401);
         }
 
         $tenant = Tenant::where('tenant_key', $tenantKey)->first();
-        if (!$tenant || $tenant->status !== 'active') {
+        if (!$tenant || !in_array($tenant->status, ['provisioned', 'active'], true)) {
             return response()->json(['success' => false, 'message' => 'Tenant is not active.'], 403);
         }
 
@@ -33,6 +44,17 @@ class VerifyTenantSignature
         if (hash_equals($expected, $signature)) {
             $request->attributes->set('tenant', $tenant);
             return $next($request);
+        }
+
+        if (isset($payload['signature'])) {
+            $legacyPayload = $payload;
+            unset($legacyPayload['signature']);
+            ksort($legacyPayload);
+            $legacyExpected = hash_hmac('sha256', http_build_query($legacyPayload), $tenantSecretPlain);
+            if (hash_equals($legacyExpected, $signature)) {
+                $request->attributes->set('tenant', $tenant);
+                return $next($request);
+            }
         }
 
         // Temporary bootstrap support for existing PHP clients.

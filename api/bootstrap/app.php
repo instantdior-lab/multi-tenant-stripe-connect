@@ -3,6 +3,7 @@
 use App\Http\Middleware\VerifyPortalSignature;
 use App\Http\Middleware\VerifyTenantSignature;
 use App\Http\Controllers\HealthController;
+use App\Http\Controllers\ConnectController;
 use App\Http\Controllers\TenantProvisionController;
 use Illuminate\Foundation\Application;
 use Illuminate\Foundation\Configuration\Exceptions;
@@ -15,9 +16,15 @@ return Application::configure(basePath: dirname(__DIR__))
         health: '/up',
         then: function (): void {
             Route::get('/health', HealthController::class);
+            Route::get('/connect/return', [ConnectController::class, 'return']);
+            Route::get('/connect/refresh', [ConnectController::class, 'refresh']);
 
             Route::prefix('api/v1')->group(function (): void {
                 Route::post('/tenants/provision', TenantProvisionController::class)->middleware('portal.signed');
+                Route::post('/connect/start', [ConnectController::class, 'start'])->middleware('tenant.signed');
+                Route::post('/connect/status', [ConnectController::class, 'status'])->middleware('tenant.signed');
+                Route::post('/tenant/connect/start', [ConnectController::class, 'start'])->middleware('tenant.signed');
+                Route::post('/tenant/connect/status', [ConnectController::class, 'status'])->middleware('tenant.signed');
             });
         },
     )

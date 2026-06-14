@@ -24,6 +24,7 @@ return new class extends Migration {
             $table->string('status', 40)->default('provisioned')->index();
             $table->string('relay_url', 500);
             $table->string('portal_callback_url', 500);
+            $table->string('portal_return_url', 500)->nullable();
             $table->timestamps();
         });
     }
