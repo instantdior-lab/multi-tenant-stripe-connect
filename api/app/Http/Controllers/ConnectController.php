@@ -16,20 +16,31 @@ class ConnectController
     {
         /** @var Tenant $tenant */
         $tenant = $request->attributes->get('tenant');
+        $data = $request->validate([
+            'return_url' => ['nullable', 'url', 'max:500'],
+            'refresh_url' => ['nullable', 'url', 'max:500'],
+        ]);
 
         try {
-            $url = $stripeConnect->onboardingUrl($tenant);
+            $url = $stripeConnect->onboardingUrl($tenant, $data['return_url'] ?? null, $data['refresh_url'] ?? null);
         } catch (ApiErrorException $e) {
             return response()->json(['success' => false, 'message' => $e->getMessage()], 503);
         }
+
+        $tenant = $tenant->fresh();
 
         return response()->json([
             'success' => true,
             'connect_url' => $url,
             'data' => [
                 'onboarding_url' => $url,
+                'stripe_account_id' => $tenant->stripe_account_id,
+                'stripe_charges_enabled' => $tenant->stripe_charges_enabled,
+                'stripe_payouts_enabled' => $tenant->stripe_payouts_enabled,
+                'stripe_details_submitted' => $tenant->stripe_details_submitted,
+                'status' => $tenant->status,
             ],
-            'tenant' => $this->tenantPayload($tenant->fresh()),
+            'tenant' => $this->tenantPayload($tenant),
         ]);
     }
 
@@ -45,6 +56,7 @@ class ConnectController
 
         return response()->json([
             'success' => true,
+            'data' => $this->tenantPayload($tenant),
             'tenant' => $this->tenantPayload($tenant),
         ]);
     }

@@ -42,15 +42,17 @@ class StripeConnectService
         return $tenant->fresh();
     }
 
-    public function onboardingUrl(Tenant $tenant): string
+    public function onboardingUrl(Tenant $tenant, ?string $returnUrl = null, ?string $refreshUrl = null): string
     {
         $tenant = $this->ensureAccount($tenant);
         $state = $this->signedState($tenant);
+        $fallbackReturnUrl = rtrim((string) config('app.url'), '/') . '/connect/return?tenant_key=' . urlencode($tenant->tenant_key) . '&state=' . urlencode($state);
+        $fallbackRefreshUrl = rtrim((string) config('app.url'), '/') . '/connect/refresh?tenant_key=' . urlencode($tenant->tenant_key) . '&state=' . urlencode($state);
 
         $link = AccountLink::create([
             'account' => $tenant->stripe_account_id,
-            'refresh_url' => rtrim((string) config('app.url'), '/') . '/connect/refresh?tenant_key=' . urlencode($tenant->tenant_key) . '&state=' . urlencode($state),
-            'return_url' => rtrim((string) config('app.url'), '/') . '/connect/return?tenant_key=' . urlencode($tenant->tenant_key) . '&state=' . urlencode($state),
+            'refresh_url' => $refreshUrl ?: $fallbackRefreshUrl,
+            'return_url' => $returnUrl ?: $fallbackReturnUrl,
             'type' => 'account_onboarding',
         ]);
 
