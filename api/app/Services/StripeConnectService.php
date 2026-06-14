@@ -4,6 +4,7 @@ namespace App\Services;
 
 use App\Models\Tenant;
 use Stripe\Exception\ApiErrorException;
+use Illuminate\Support\Facades\Crypt;
 use Stripe\Account;
 use Stripe\AccountLink;
 use Stripe\Stripe;
@@ -80,6 +81,6 @@ class StripeConnectService
 
     private function signedState(Tenant $tenant): string
     {
-        return hash_hmac('sha256', 'connect.' . $tenant->tenant_key . '.' . $tenant->id, decrypt($tenant->tenant_secret_encrypted));
+        return hash_hmac('sha256', 'connect.' . $tenant->tenant_key . '.' . $tenant->id, Crypt::decryptString($tenant->tenant_secret_encrypted));
     }
 }
