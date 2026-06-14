@@ -5,17 +5,19 @@ namespace App\Http\Controllers;
 use App\Models\StripeEvent;
 use App\Models\Tenant;
 use App\Services\PortalCallbackService;
+use App\Services\CheckoutService;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Log;
 use Stripe\Exception\SignatureVerificationException;
 use Stripe\Stripe;
+use Stripe\Subscription;
 use Stripe\Webhook;
 use UnexpectedValueException;
 
 class StripeWebhookController
 {
-    public function __invoke(Request $request, PortalCallbackService $portalCallback): JsonResponse
+    public function __invoke(Request $request, PortalCallbackService $portalCallback, CheckoutService $checkout): JsonResponse
     {
         $secret = (string) config('services.stripe.connect_webhook_secret');
         if ($secret === '') {
@@ -63,6 +65,41 @@ class StripeWebhookController
 
                 $storedEvent->tenant_id = $tenant->id;
                 $portalCallback->sendTenantStatus($tenant->fresh());
+            }
+        }
+
+        if ($event->type === 'checkout.session.completed') {
+            $sessionObject = $eventArray['data']['object'] ?? [];
+            if (($sessionObject['metadata']['source'] ?? null) === 'tenant_payment' && !$checkout->relayCheckoutSession($sessionObject)) {
+                return response()->json(['success' => false, 'message' => 'Tenant relay failed.'], 503);
+            }
+        }
+
+        if (in_array($event->type, ['customer.subscription.created', 'customer.subscription.updated', 'customer.subscription.deleted'], true)) {
+            $subscriptionObject = $eventArray['data']['object'] ?? [];
+            if (($subscriptionObject['metadata']['source'] ?? null) === 'tenant_payment' && !$checkout->relaySubscriptionEvent($event->type, $subscriptionObject)) {
+                return response()->json(['success' => false, 'message' => 'Tenant relay failed.'], 503);
+            }
+        }
+
+        if (in_array($event->type, ['invoice.paid', 'invoice.payment_failed'], true)) {
+            $invoice = $eventArray['data']['object'] ?? [];
+            $subscription = null;
+            if (!empty($invoice['subscription']) && !empty($eventArray['account'])) {
+                try {
+                    $subscription = Subscription::retrieve((string) $invoice['subscription'], ['stripe_account' => $eventArray['account']]);
+                    $subscription = $subscription->toArray();
+                } catch (\Throwable $e) {
+                    Log::warning('Stripe subscription retrieve failed for invoice relay.', [
+                        'invoice_id' => $invoice['id'] ?? null,
+                        'subscription_id' => $invoice['subscription'] ?? null,
+                        'error' => $e->getMessage(),
+                    ]);
+                }
+            }
+            $metadata = $subscription['metadata'] ?? $invoice['metadata'] ?? [];
+            if (($metadata['source'] ?? null) === 'tenant_payment' && !$checkout->relayInvoiceEvent($event->type, $invoice, $subscription)) {
+                return response()->json(['success' => false, 'message' => 'Tenant relay failed.'], 503);
             }
         }
 
