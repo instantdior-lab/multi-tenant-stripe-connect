@@ -10,6 +10,7 @@ use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Stripe\Exception\ApiErrorException;
 use Stripe\Account;
+use Stripe\Stripe;
 
 class ConnectController
 {
@@ -64,6 +65,9 @@ class ConnectController
 
     public function dashboard(Request $request): JsonResponse
     {
+        Stripe::setApiKey((string) config('services.stripe.secret'));
+        Stripe::setApiVersion('2026-05-27.dahlia');
+
         /** @var Tenant $tenant */
         $tenant = $request->attributes->get('tenant');
         if (!$tenant->stripe_account_id) {
