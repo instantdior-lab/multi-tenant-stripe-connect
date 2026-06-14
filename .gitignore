@@ -1,0 +1,13 @@
+.env
+.env.*
+!.env.example
+!.env.payments.example
+
+/vendor/
+/node_modules/
+
+*.log
+.DS_Store
+
+/storage/
+/bootstrap/cache/*.php
