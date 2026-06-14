@@ -25,8 +25,10 @@ return Application::configure(basePath: dirname(__DIR__))
                 Route::post('/tenants/provision', TenantProvisionController::class)->middleware('portal.signed');
                 Route::post('/connect/start', [ConnectController::class, 'start'])->middleware('tenant.signed');
                 Route::post('/connect/status', [ConnectController::class, 'status'])->middleware('tenant.signed');
+                Route::post('/connect/dashboard', [ConnectController::class, 'dashboard'])->middleware('tenant.signed');
                 Route::post('/tenant/connect/start', [ConnectController::class, 'start'])->middleware('tenant.signed');
                 Route::post('/tenant/connect/status', [ConnectController::class, 'status'])->middleware('tenant.signed');
+                Route::post('/tenant/connect/dashboard', [ConnectController::class, 'dashboard'])->middleware('tenant.signed');
                 Route::post('/checkout/create', [CheckoutController::class, 'create'])->middleware('tenant.signed');
                 Route::post('/checkout/confirm', [CheckoutController::class, 'confirm'])->middleware('tenant.signed');
                 Route::post('/tenant/checkout/create', [CheckoutController::class, 'create'])->middleware('tenant.signed');

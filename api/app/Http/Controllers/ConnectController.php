@@ -9,6 +9,7 @@ use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Stripe\Exception\ApiErrorException;
+use Stripe\Account;
 
 class ConnectController
 {
@@ -61,6 +62,31 @@ class ConnectController
         ]);
     }
 
+    public function dashboard(Request $request): JsonResponse
+    {
+        /** @var Tenant $tenant */
+        $tenant = $request->attributes->get('tenant');
+        if (!$tenant->stripe_account_id) {
+            return $this->error('Stripe account is missing.', 400);
+        }
+
+        try {
+            $account = Account::retrieve($tenant->stripe_account_id);
+            if (($account->type ?? null) === 'standard') {
+                return $this->error('Ce compte Stripe est un compte Standard. Le propriétaire doit se connecter directement à Stripe avec son propre compte. Pour un accès dashboard depuis le club, reconnectez ce club avec un compte Express.', 400);
+            }
+
+            $link = Account::createLoginLink($tenant->stripe_account_id);
+            return response()->json([
+                'success' => true,
+                'data' => ['dashboard_url' => $link->url],
+                'dashboard_url' => $link->url,
+            ]);
+        } catch (ApiErrorException $e) {
+            return $this->error($e->getMessage(), 400);
+        }
+    }
+
     public function return(Request $request, StripeConnectService $stripeConnect, PortalCallbackService $portalCallback): RedirectResponse
     {
         $tenant = Tenant::where('tenant_key', (string) $request->query('tenant_key', ''))->firstOrFail();
@@ -106,5 +132,14 @@ class ConnectController
             'stripe_details_submitted' => $tenant->stripe_details_submitted,
             'status' => $tenant->status,
         ];
+    }
+
+    private function error(string $message, int $status): JsonResponse
+    {
+        return response()->json([
+            'success' => false,
+            'message' => $message,
+            'error' => ['message' => $message],
+        ], $status);
     }
 }
