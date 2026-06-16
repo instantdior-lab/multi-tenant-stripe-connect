@@ -5,6 +5,7 @@ use App\Http\Middleware\VerifyTenantSignature;
 use App\Http\Controllers\HealthController;
 use App\Http\Controllers\ConnectController;
 use App\Http\Controllers\CheckoutController;
+use App\Http\Controllers\RefundController;
 use App\Http\Controllers\StripeWebhookController;
 use App\Http\Controllers\TenantProvisionController;
 use Illuminate\Foundation\Application;
@@ -33,6 +34,7 @@ return Application::configure(basePath: dirname(__DIR__))
                 Route::post('/checkout/confirm', [CheckoutController::class, 'confirm'])->middleware('tenant.signed');
                 Route::post('/tenant/checkout/create', [CheckoutController::class, 'create'])->middleware('tenant.signed');
                 Route::post('/tenant/checkout/confirm', [CheckoutController::class, 'confirm'])->middleware('tenant.signed');
+                Route::post('/tenant/refunds/create', [RefundController::class, 'create'])->middleware('tenant.signed');
                 Route::post('/webhooks/stripe', StripeWebhookController::class);
             });
         },
