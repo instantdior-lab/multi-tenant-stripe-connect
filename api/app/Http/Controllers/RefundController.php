@@ -29,7 +29,7 @@ class RefundController
             'amount' => ['required', 'numeric', 'min:0.5'],
             'currency' => ['nullable', 'string', 'size:3'],
             'reason' => ['nullable', 'string', 'max:500'],
-            'idempotency_key' => ['nullable', 'string', 'max:120'],
+            'idempotency_key' => ['required', 'string', 'max:120', 'regex:/^[A-Za-z0-9_.:-]+$/'],
             'metadata' => ['nullable', 'array'],
         ]);
 
@@ -84,7 +84,7 @@ class RefundController
                 'metadata' => $metadata,
             ], [
                 'stripe_account' => $tenant->stripe_account_id,
-                'idempotency_key' => (string) ($data['idempotency_key'] ?? ('refund_' . $tenant->id . '_' . $paymentSession->stripe_session_id . '_' . $amountCents . '_' . bin2hex(random_bytes(8)))),
+                'idempotency_key' => (string) $data['idempotency_key'],
             ]);
         } catch (ApiErrorException $e) {
             $status = method_exists($e, 'getHttpStatus') ? (int) $e->getHttpStatus() : 0;

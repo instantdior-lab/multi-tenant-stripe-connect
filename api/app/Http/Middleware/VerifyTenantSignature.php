@@ -6,8 +6,8 @@ use App\Models\Tenant;
 use Closure;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Crypt;
-use Illuminate\Support\Facades\Hash;
 use Symfony\Component\HttpFoundation\Response;
 
 class VerifyTenantSignature
@@ -17,8 +17,6 @@ class VerifyTenantSignature
         $tenantKey = (string) $request->header('X-Tenant-Key', '');
         $timestamp = (string) $request->header('X-SEOS-Timestamp', '');
         $signature = (string) $request->header('X-SEOS-Signature', '');
-        $tenantSecret = (string) $request->header('X-Tenant-Secret', '');
-
         $payload = $request->json()->all();
         if ($tenantKey === '' && isset($payload['tenant_key'])) {
             $tenantKey = (string) $payload['tenant_key'];
@@ -42,8 +40,7 @@ class VerifyTenantSignature
         $tenantSecretPlain = Crypt::decryptString($tenant->tenant_secret_encrypted);
         $expected = hash_hmac('sha256', $timestamp . '.' . $request->getContent(), $tenantSecretPlain);
         if (hash_equals($expected, $signature)) {
-            $request->attributes->set('tenant', $tenant);
-            return $next($request);
+            return $this->accept($request, $next, $tenant, $signature, $request->getContent());
         }
 
         if (isset($payload['signature'])) {
@@ -52,17 +49,21 @@ class VerifyTenantSignature
             ksort($legacyPayload);
             $legacyExpected = hash_hmac('sha256', http_build_query($legacyPayload), $tenantSecretPlain);
             if (hash_equals($legacyExpected, $signature)) {
-                $request->attributes->set('tenant', $tenant);
-                return $next($request);
+                return $this->accept($request, $next, $tenant, $signature, http_build_query($legacyPayload));
             }
         }
 
-        // Temporary bootstrap support for existing PHP clients.
-        if ($tenantSecret !== '' && Hash::check($tenantSecret, $tenant->tenant_secret_hash)) {
-            $request->attributes->set('tenant', $tenant);
-            return $next($request);
+        return response()->json(['success' => false, 'message' => 'Invalid tenant signature.'], 401);
+    }
+
+    private function accept(Request $request, Closure $next, Tenant $tenant, string $signature, string $signedBody): Response|JsonResponse
+    {
+        $replayKey = 'tenant-signature:' . $tenant->id . ':' . hash('sha256', $signature . '|' . $signedBody);
+        if (!Cache::add($replayKey, true, 360)) {
+            return response()->json(['success' => false, 'message' => 'Duplicate tenant request.'], 409);
         }
 
-        return response()->json(['success' => false, 'message' => 'Invalid tenant signature.'], 401);
+        $request->attributes->set('tenant', $tenant);
+        return $next($request);
     }
 }
