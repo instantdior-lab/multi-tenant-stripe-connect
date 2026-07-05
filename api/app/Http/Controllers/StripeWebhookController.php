@@ -48,9 +48,21 @@ class StripeWebhookController
             ]
         );
 
-        if ($storedEvent->processed_at) {
+        // WS7: Atomik claim — aynı event.id'nin eşzamanlı iki teslimatı çift işlenmesin.
+        // `stripe_event_id` UNIQUE olduğundan tek satır vardır; yalnızca processed_at NULL iken
+        // sahipleniriz. 0 dönerse başka bir teslimat işliyor/işlemiş → duplicate.
+        $claimed = StripeEvent::whereKey($storedEvent->getKey())
+            ->whereNull('processed_at')
+            ->update(['processed_at' => now()]);
+        if ($claimed === 0) {
             return response()->json(['success' => true, 'duplicate' => true]);
         }
+
+        // Relay başarısız olursa claim'i geri al (processed_at = null) ki Stripe yeniden teslim
+        // ettiğinde tekrar işlenebilsin.
+        $releaseClaim = function () use ($storedEvent) {
+            StripeEvent::whereKey($storedEvent->getKey())->update(['processed_at' => null]);
+        };
 
         if ($event->type === 'account.updated') {
             $account = $eventArray['data']['object'] ?? [];
@@ -63,7 +75,7 @@ class StripeWebhookController
                     'status' => !empty($account['charges_enabled']) && !empty($account['details_submitted']) ? 'active' : 'provisioned',
                 ])->save();
 
-                $storedEvent->tenant_id = $tenant->id;
+                StripeEvent::whereKey($storedEvent->getKey())->update(['tenant_id' => $tenant->id]);
                 $portalCallback->sendTenantStatus($tenant->fresh());
             }
         }
@@ -71,6 +83,7 @@ class StripeWebhookController
         if ($event->type === 'checkout.session.completed') {
             $sessionObject = $eventArray['data']['object'] ?? [];
             if (($sessionObject['metadata']['source'] ?? null) === 'tenant_payment' && !$checkout->relayCheckoutSession($sessionObject)) {
+                $releaseClaim();
                 return response()->json(['success' => false, 'message' => 'Tenant relay failed.'], 503);
             }
         }
@@ -78,6 +91,7 @@ class StripeWebhookController
         if (in_array($event->type, ['customer.subscription.created', 'customer.subscription.updated', 'customer.subscription.deleted'], true)) {
             $subscriptionObject = $eventArray['data']['object'] ?? [];
             if (($subscriptionObject['metadata']['source'] ?? null) === 'tenant_payment' && !$checkout->relaySubscriptionEvent($event->type, $subscriptionObject)) {
+                $releaseClaim();
                 return response()->json(['success' => false, 'message' => 'Tenant relay failed.'], 503);
             }
         }
@@ -99,13 +113,12 @@ class StripeWebhookController
             }
             $metadata = $subscription['metadata'] ?? $invoice['metadata'] ?? [];
             if (($metadata['source'] ?? null) === 'tenant_payment' && !$checkout->relayInvoiceEvent($event->type, $invoice, $subscription)) {
+                $releaseClaim();
                 return response()->json(['success' => false, 'message' => 'Tenant relay failed.'], 503);
             }
         }
 
-        $storedEvent->processed_at = now();
-        $storedEvent->save();
-
+        // processed_at atomik claim aşamasında zaten ayarlandı (WS7).
         return response()->json(['success' => true]);
     }
 }

@@ -58,11 +58,34 @@ class RefundController
                 return $this->error('PaymentIntent introuvable pour cette session.', 400);
             }
 
-            $currency = strtolower((string) ($data['currency'] ?? $paymentSession->currency ?? 'eur'));
+            // WS8: Para birimi session ile eşleşmeli (yanlış currency ile iade reddedilir)
+            $sessionCurrency = strtolower((string) ($paymentSession->currency ?? 'eur'));
+            $currency = strtolower((string) ($data['currency'] ?? $sessionCurrency));
+            if ($currency !== $sessionCurrency) {
+                return $this->error('La devise de remboursement ne correspond pas au paiement.', 422);
+            }
+
             $amountCents = (int) round(((float) $data['amount']) * 100);
             $maxCents = (int) $paymentSession->amount_cents;
             if ($amountCents > $maxCents) {
                 return $this->error('Le montant de remboursement dépasse le paiement initial.', 422);
+            }
+
+            // WS8: Kümülatif iade tavanı — bu PaymentIntent için daha önce iade edilen tutarı hesaba kat
+            // (Stripe da aşırı-iadeyi engeller; bu savunma derinliğidir).
+            try {
+                $pi = PaymentIntent::retrieve(
+                    ['id' => $paymentIntentId, 'expand' => ['latest_charge']],
+                    ['stripe_account' => $tenant->stripe_account_id]
+                );
+                $charge = $pi->latest_charge ?? null;
+                $alreadyRefundedCents = ($charge instanceof Charge) ? (int) $charge->amount_refunded : 0;
+                if ($alreadyRefundedCents + $amountCents > $maxCents) {
+                    return $this->error('Le remboursement cumulé dépasse le paiement initial.', 422);
+                }
+            } catch (ApiErrorException $e) {
+                // Stripe erişilemezse yerel tavan (amountCents<=maxCents) yine geçerli; Stripe son savunma
+                \Illuminate\Support\Facades\Log::warning('Refund cumulative check skipped.', ['error' => $e->getMessage()]);
             }
 
             $metadata = [
