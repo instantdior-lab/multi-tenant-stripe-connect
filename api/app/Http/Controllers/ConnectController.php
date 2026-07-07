@@ -8,6 +8,7 @@ use App\Services\StripeConnectService;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Log;
 use Stripe\Exception\ApiErrorException;
 use Stripe\Account;
 use Stripe\Stripe;
@@ -23,10 +24,18 @@ class ConnectController
             'refresh_url' => ['nullable', 'url', 'max:500'],
         ]);
 
+        // GÜVENLİK: yalnızca http/https şemasına izin ver (javascript:/data:/ftp: reddedilir)
+        foreach (['return_url', 'refresh_url'] as $field) {
+            if (!empty($data[$field]) && !in_array(strtolower((string) parse_url((string) $data[$field], PHP_URL_SCHEME)), ['http', 'https'], true)) {
+                return $this->error('URL invalide.', 422);
+            }
+        }
+
         try {
             $url = $stripeConnect->onboardingUrl($tenant, $data['return_url'] ?? null, $data['refresh_url'] ?? null);
         } catch (ApiErrorException $e) {
-            return response()->json(['success' => false, 'message' => $e->getMessage()], 503);
+            Log::warning('Connect onboarding failed.', ['tenant_id' => $tenant->id, 'error' => $e->getMessage()]);
+            return response()->json(['success' => false, 'message' => 'Le lien d\'onboarding Stripe n\'a pas pu être généré.'], 503);
         }
 
         $tenant = $tenant->fresh();
@@ -53,7 +62,8 @@ class ConnectController
         try {
             $tenant = $stripeConnect->syncAccountStatus($tenant);
         } catch (ApiErrorException $e) {
-            return response()->json(['success' => false, 'message' => $e->getMessage()], 503);
+            Log::warning('Connect status sync failed.', ['tenant_id' => $tenant->id, 'error' => $e->getMessage()]);
+            return response()->json(['success' => false, 'message' => 'Le statut Stripe n\'a pas pu être récupéré.'], 503);
         }
 
         return response()->json([
@@ -87,7 +97,8 @@ class ConnectController
                 'dashboard_url' => $link->url,
             ]);
         } catch (ApiErrorException $e) {
-            return $this->error($e->getMessage(), 400);
+            Log::warning('Connect dashboard link failed.', ['tenant_id' => $tenant->id, 'error' => $e->getMessage()]);
+            return $this->error('Le lien du tableau de bord Stripe n\'a pas pu être généré.', 400);
         }
     }
 

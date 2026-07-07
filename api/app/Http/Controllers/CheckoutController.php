@@ -6,6 +6,7 @@ use App\Models\Tenant;
 use App\Services\CheckoutService;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Log;
 use Stripe\Exception\ApiErrorException;
 
 class CheckoutController
@@ -34,7 +35,9 @@ class CheckoutController
 
         foreach (['success_url', 'cancel_url'] as $field) {
             $candidate = str_replace('{CHECKOUT_SESSION_ID}', 'cs_test_placeholder', (string) $data[$field]);
-            if (!filter_var($candidate, FILTER_VALIDATE_URL)) {
+            // GÜVENLİK: yalnızca http/https şemasına izin ver (javascript:/data:/ftp: reddedilir)
+            $scheme = strtolower((string) parse_url($candidate, PHP_URL_SCHEME));
+            if (!filter_var($candidate, FILTER_VALIDATE_URL) || !in_array($scheme, ['http', 'https'], true)) {
                 return $this->error('URL de retour invalide.', 422);
             }
         }
@@ -42,7 +45,8 @@ class CheckoutController
         try {
             $session = $checkout->create($tenant, $data);
         } catch (ApiErrorException $e) {
-            return $this->error($e->getMessage(), 400);
+            Log::warning('Checkout create failed.', ['tenant_id' => $tenant->id, 'error' => $e->getMessage()]);
+            return $this->error('La session de paiement n\'a pas pu être créée.', 400);
         }
 
         return response()->json([
@@ -71,7 +75,8 @@ class CheckoutController
         try {
             return response()->json(['success' => true, 'data' => $checkout->confirm($tenant, $data['session_id'])]);
         } catch (ApiErrorException $e) {
-            return $this->error($e->getMessage(), 400);
+            Log::warning('Checkout confirm failed.', ['tenant_id' => $tenant->id, 'error' => $e->getMessage()]);
+            return $this->error('La confirmation du paiement a échoué.', 400);
         }
     }
 

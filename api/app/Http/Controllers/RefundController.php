@@ -6,6 +6,7 @@ use App\Models\PaymentSession;
 use App\Models\Tenant;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Log;
 use Stripe\BalanceTransaction;
 use Stripe\Charge;
 use Stripe\Checkout\Session as CheckoutSession;
@@ -85,7 +86,7 @@ class RefundController
                 }
             } catch (ApiErrorException $e) {
                 // Stripe erişilemezse yerel tavan (amountCents<=maxCents) yine geçerli; Stripe son savunma
-                \Illuminate\Support\Facades\Log::warning('Refund cumulative check skipped.', ['error' => $e->getMessage()]);
+                Log::warning('Refund cumulative check skipped.', ['tenant_id' => $tenant->id, 'error' => $e->getMessage()]);
             }
 
             $metadata = [
@@ -114,7 +115,8 @@ class RefundController
             if ($status < 400 || $status >= 500) {
                 $status = 502;
             }
-            return $this->error($e->getMessage(), $status);
+            Log::warning('Refund create failed.', ['tenant_id' => $tenant->id, 'error' => $e->getMessage()]);
+            return $this->error('Le remboursement Stripe a échoué.', $status);
         }
 
         return response()->json([
@@ -196,7 +198,8 @@ class RefundController
             if ($status < 400 || $status >= 500) {
                 $status = 502;
             }
-            return $this->error($e->getMessage(), $status);
+            Log::warning('Refund fee lookup failed.', ['tenant_id' => $tenant->id, 'error' => $e->getMessage()]);
+            return $this->error('Les frais Stripe n\'ont pas pu être récupérés.', $status);
         }
     }
 

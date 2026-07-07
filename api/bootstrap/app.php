@@ -49,4 +49,21 @@ return Application::configure(basePath: dirname(__DIR__))
     ->withExceptions(function (Exceptions $exceptions): void {
         // Keep the default JSON exception handling for API routes.
     })
+    ->booted(function (Application $app): void {
+        // GÜVENLİK: Üretimde placeholder/boş APP_KEY ile açılmayı engelle (fail-closed).
+        // APP_KEY, tenant_secret'ların Crypt şifrelemesini korur; genel bir anahtar sızarsa
+        // DB okuyan biri tüm tenant secret'larını çözebilir. docker-compose APP_ENV/DEBUG/URL'i
+        // override ediyor ama APP_KEY'i etmiyor — bu guard placeholder'la üretime çıkışı durdurur.
+        if (!$app->environment('production')) {
+            return;
+        }
+        $key = (string) config('app.key');
+        $raw = str_starts_with($key, 'base64:') ? base64_decode(substr($key, 7), true) : $key;
+        $isPlaceholder = $key === ''
+            || $key === 'base64:generate-a-real-key-before-deploy'
+            || ($raw !== false && trim((string) $raw, "\0") === ''); // tümü sıfır byte
+        if ($isPlaceholder) {
+            throw new \RuntimeException('APP_KEY üretimde placeholder/boş olamaz. `php artisan key:generate` ile gerçek anahtar üretin.');
+        }
+    })
     ->create();
