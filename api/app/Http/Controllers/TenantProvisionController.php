@@ -3,6 +3,7 @@
 namespace App\Http\Controllers;
 
 use App\Models\Tenant;
+use App\Services\PortalCallbackService;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Crypt;
@@ -11,7 +12,7 @@ use Illuminate\Validation\Rule;
 
 class TenantProvisionController
 {
-    public function __invoke(Request $request): JsonResponse
+    public function __invoke(Request $request, PortalCallbackService $portalCallback): JsonResponse
     {
         $data = $request->validate([
             'portal_customer_site_id' => ['required', 'integer', 'min:1'],
@@ -42,22 +43,32 @@ class TenantProvisionController
             ], 409);
         }
 
-        $tenant = Tenant::updateOrCreate(
-            ['portal_customer_site_id' => $data['portal_customer_site_id']],
-            [
-                'user_id' => $data['user_id'] ?? null,
-                'order_id' => $data['order_id'] ?? null,
-                'template_site_id' => $data['template_site_id'] ?? null,
-                'domain' => strtolower($data['domain']),
-                'tenant_key' => $data['tenant_key'],
-                'tenant_secret_hash' => Hash::make($data['tenant_secret']),
-                'tenant_secret_encrypted' => Crypt::encryptString($data['tenant_secret']),
-                'relay_url' => $data['relay_url'],
-                'portal_callback_url' => $data['portal_callback_url'],
-                'portal_return_url' => $data['portal_return_url'] ?? null,
-                'status' => $data['status'] ?? 'provisioned',
-            ]
-        );
+        try {
+            $tenant = Tenant::updateOrCreate(
+                ['portal_customer_site_id' => $data['portal_customer_site_id']],
+                [
+                    'user_id' => $data['user_id'] ?? null,
+                    'order_id' => $data['order_id'] ?? null,
+                    'template_site_id' => $data['template_site_id'] ?? null,
+                    'domain' => strtolower($data['domain']),
+                    'tenant_key' => $data['tenant_key'],
+                    'tenant_secret_hash' => Hash::make($data['tenant_secret']),
+                    'tenant_secret_encrypted' => Crypt::encryptString($data['tenant_secret']),
+                    'relay_url' => $data['relay_url'],
+                    'portal_callback_url' => $data['portal_callback_url'],
+                    'portal_return_url' => $data['portal_return_url'] ?? null,
+                    'status' => $data['status'] ?? 'provisioned',
+                ]
+            );
+        } catch (\Throwable $e) {
+            $portalCallback->sendHealthEvent(
+                'provisioning_failed',
+                'critical',
+                $e->getMessage(),
+                ['portal_customer_site_id' => $data['portal_customer_site_id'], 'domain' => $data['domain']]
+            );
+            throw $e;
+        }
 
         return response()->json([
             'success' => true,

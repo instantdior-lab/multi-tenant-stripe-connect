@@ -32,6 +32,7 @@ class StripeWebhookController
             $event = Webhook::constructEvent($payload, $signature, $secret);
         } catch (UnexpectedValueException|SignatureVerificationException $e) {
             Log::warning('Invalid Stripe Connect webhook.', ['error' => $e->getMessage()]);
+            $portalCallback->sendHealthEvent('stripe_webhook_invalid', 'warning', $e->getMessage());
             return response()->json(['success' => false, 'message' => 'Invalid webhook.'], 400);
         }
 
@@ -84,6 +85,7 @@ class StripeWebhookController
             $sessionObject = $eventArray['data']['object'] ?? [];
             if (($sessionObject['metadata']['source'] ?? null) === 'tenant_payment' && !$checkout->relayCheckoutSession($sessionObject)) {
                 $releaseClaim();
+                $portalCallback->sendHealthEvent('stripe_relay_failed', 'error', 'Relay of checkout.session.completed to tenant site failed.', ['stripe_event_id' => $event->id], $tenant);
                 return response()->json(['success' => false, 'message' => 'Tenant relay failed.'], 503);
             }
         }
@@ -92,6 +94,7 @@ class StripeWebhookController
             $subscriptionObject = $eventArray['data']['object'] ?? [];
             if (($subscriptionObject['metadata']['source'] ?? null) === 'tenant_payment' && !$checkout->relaySubscriptionEvent($event->type, $subscriptionObject)) {
                 $releaseClaim();
+                $portalCallback->sendHealthEvent('stripe_relay_failed', 'error', "Relay of {$event->type} to tenant site failed.", ['stripe_event_id' => $event->id], $tenant);
                 return response()->json(['success' => false, 'message' => 'Tenant relay failed.'], 503);
             }
         }
@@ -114,6 +117,7 @@ class StripeWebhookController
             $metadata = $subscription['metadata'] ?? $invoice['metadata'] ?? [];
             if (($metadata['source'] ?? null) === 'tenant_payment' && !$checkout->relayInvoiceEvent($event->type, $invoice, $subscription)) {
                 $releaseClaim();
+                $portalCallback->sendHealthEvent('stripe_relay_failed', 'error', "Relay of {$event->type} to tenant site failed.", ['stripe_event_id' => $event->id, 'invoice_id' => $invoice['id'] ?? null], $tenant);
                 return response()->json(['success' => false, 'message' => 'Tenant relay failed.'], 503);
             }
         }

@@ -61,4 +61,56 @@ class PortalCallbackService
 
         return false;
     }
+
+    /**
+     * Reports an error/event to the portal's monitoring system
+     * (api/v1/payment-service/health-report), so failures here (Stripe webhook
+     * processing, tenant provisioning, queue jobs) surface in the portal admin
+     * within minutes instead of only living in this service's own logs.
+     * Best-effort: never throws, a failure here must not affect the caller.
+     */
+    public function sendHealthEvent(string $eventType, string $severity, ?string $message, array $context = [], ?Tenant $tenant = null): bool
+    {
+        $secret = (string) config('services.portal.callback_secret');
+        $baseUrl = rtrim((string) config('services.portal.base_url'), '/');
+        if ($secret === '' || $baseUrl === '') {
+            return false;
+        }
+
+        $payload = [
+            'portal_customer_site_id' => $tenant?->portal_customer_site_id,
+            'tenant_key' => $tenant?->tenant_key,
+            'event_type' => substr($eventType, 0, 60),
+            'severity' => in_array($severity, ['info', 'warning', 'error', 'critical'], true) ? $severity : 'info',
+            'message' => $message !== null ? substr($message, 0, 2000) : null,
+            'context' => $context,
+        ];
+
+        $json = json_encode($payload, JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE);
+        if ($json === false) {
+            return false;
+        }
+
+        $timestamp = (string) time();
+        $signature = hash_hmac('sha256', $timestamp . '.' . $json, $secret);
+
+        try {
+            $response = Http::timeout(6)
+                ->withHeaders([
+                    'Content-Type' => 'application/json',
+                    'X-SEOS-Timestamp' => $timestamp,
+                    'X-SEOS-Signature' => $signature,
+                ])
+                ->withBody($json, 'application/json')
+                ->post($baseUrl . '/api/v1/payment-service/health-report');
+
+            return $response->successful();
+        } catch (\Throwable $e) {
+            Log::warning('Portal health-report push exception.', [
+                'event_type' => $eventType,
+                'error' => $e->getMessage(),
+            ]);
+            return false;
+        }
+    }
 }
