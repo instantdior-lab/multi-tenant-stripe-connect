@@ -27,4 +27,7 @@ jobs:
 
       - name: Run PHPUnit tests
         working-directory: api
+        env:
+          APP_ENV: testing
+          APP_KEY: base64:dGVzdC1hcHAta2V5LWZvci1waHB1bml0LXRlc3RzLTE=
         run: php artisan test
